@@ -26,6 +26,7 @@
 ├── CONTRIBUTING.md               # 贡献流程
 ├── CHANGELOG.md                  # 版本与同步记录
 ├── AGENTS.md                     # 本文件
+├── TERMINOLOGY.md                # 维护用术语库（不进入书中目录）
 ├── COPYRIGHT                     # 上游与译者版权声明
 ├── LICENSE                       # 四条款 BSD 全文
 ├── 00-preface/
@@ -68,12 +69,16 @@ cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
 cargo run -p nbup -- check-md
+cargo run -p nbup -- coverage
+cargo run -p nbup -- check-code
 cargo run -p nbup -- check
 cargo run -p nbup -- diff
 cargo run -p nbup -- lock
 ```
 
 - `check-md`：检查 Markdown 结构、锚点、内部链接、本地图片与禁止项；离线可用。
+- `coverage`：检查每个源文 `id` 是否都有对应锚点。
+- `check-code`：检查不含注释的代码清单是否原样保留。
 - `check`：抓取上游 HEAD，比对修订号与哈希；只读，不修改工作区。
 - `diff`：输出本地快照与上游 HEAD 的统一差异。
 - `lock`：更新快照与锁文件；仅在确认上游变更后运行。
@@ -83,7 +88,7 @@ cargo run -p nbup -- lock
 1. 段落一一对应源文，不合并、不拆分、不增删观点；确需补充的说明只能进译者注。
 2. 标题保留源文编号：`## 2.1 结构概览`，不要另起编号。
 3. 每个标题下方紧跟源文锚点：`<a id="structural_overview"></a>`，锚点必须与 XML 的 `id` 完全一致。
-4. 交叉引用使用相对链接：`[第 2.2 节](2.2-vnode-interface.md)`；子节锚点写作 `2.2-vnode-interface.md#vnode_data`。
+4. 交叉引用使用相对链接：`[第 2.2 节](02-file-system-internals/2.2-vnode-interface.md)`；子节锚点写作 `02-file-system-internals/2.2-vnode-interface.md#vnode_data`。
 5. 路径、函数名、结构体名、宏名、命令、选项一律用行内代码包裹，内容保持英文原样。
 6. man 页引用写作 `[vnode(9)](https://man.NetBSD.org/vnode.9)`，链接使用 `https://man.NetBSD.org`。
 7. 表格使用标准 Markdown 表格；表题写在表格上方，格式 `**表 2.1：……**`。
@@ -97,7 +102,7 @@ cargo run -p nbup -- lock
 
 ## 术语与专名
 
-- 术语一律用项目术语库（`.work/termbase/terms.md`）中的译名；库中没有的先登记再使用。
+- 术语一律用项目术语库（`TERMINOLOGY.md`）中的译名；库中没有的先登记再使用。
 - 术语首次出现写作“中文（English）”，同一节内后续只写中文；代码标识符不译。
 - 人名保留原文；机构名用通行译名；书名有官方中译本者用中译本名并括注原文。
 - 不得机械替换术语；发现上下文冲突时先定性，再更新术语库与译文。
@@ -129,7 +134,7 @@ cargo run -p nbup -- lock
 
 - 源文覆盖率 100%：每个 `sect1`、`sect2`、`sect3`、段落、列表、表格、代码清单、脚注、交叉引用都有对应译文。
 - Critical 缺陷为 0；Major 加权密度 ≤ 1.0/千字；术语一致率 ≥ 98%。
-- `nbup check-md` 全绿；`nbup check` 显示快照与上游一致，或差异已在 `CHANGELOG.md` 登记。
+- `nbup check-md`、`nbup coverage` 与 `nbup check-code` 全绿；`nbup check` 显示快照与上游一致，或差异已在 `CHANGELOG.md` 登记。
 - 三轮审校记录齐全：双语修订、单语审阅、源码/man 页实证核对。
 - `.work/signoff.md` 已填写并注明日期与结论。
 
@@ -151,7 +156,7 @@ cargo run -p nbup -- lock
 - 禁止在自有 Rust 代码中使用 `unsafe`；`unsafe_code = "forbid"` 必须保留。
 - 禁止向 `localhost`、环回地址、私有网段或非 `cvsweb.netbsd.org` 的主机发起请求。
 - 禁止在正文中增删技术结论、补写源文没有的内容、删除 `XXX` 标记。
-- 禁止使用直角引号 `「」` 或英文直引号 `"` 作为中文引号。
+- 禁止在中文正文中使用直角引号或外观与之相同的引号形式；中文引号只用弯引号。
 
 ## 提交与协作
 
