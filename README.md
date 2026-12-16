@@ -1,6 +1,6 @@
-# NetBSD 内幕
+# NetBSD 内部机制
 
-NetBSD 内核内部机制的中文全译本。原书为 The NetBSD Foundation 的 *NetBSD Internals*，面向希望为 NetBSD 开发扩展、改进既有代码，或深入理解内核实现的读者。
+NetBSD 操作系统内部机制的中文全译本。原书为 The NetBSD Foundation 的 *NetBSD Internals*，面向希望为 NetBSD 开发扩展、改进既有代码，或深入理解系统实现的读者。
 
 - 上游正文源：`htdocs/docs/internals/en/*.xml`（NetBSD CVS，DocBook XML）
 - 上游渲染页：<https://www.netbsd.org/docs/internals/en/index.html>
@@ -11,12 +11,12 @@ NetBSD 内核内部机制的中文全译本。原书为 The NetBSD Foundation �
 
 | 项 | 值 |
 | ---- | ---- |
-| 书名 | *NetBSD Internals*（NetBSD 内幕） |
+| 书名 | *NetBSD Internals*（NetBSD 内部机制） |
 | 作者 | The NetBSD Developers |
 | 版权 | Copyright (c) 2006–2010 The NetBSD Foundation, Inc. |
 | 维护 | NetBSD www 团队（www@NetBSD.org） |
 | 底稿 | DocBook XML V4.2，NetBSD CVS `htdocs/docs/internals/en/` |
-| 许可 | 四条款 BSD（含广告条款） |
+| 许可 | 原文与译文：四条款 BSD；项目代码与治理文件：BSD-2-Clause |
 
 ## 关于本书
 
@@ -63,8 +63,8 @@ NetBSD 内核内部机制的中文全译本。原书为 The NetBSD Foundation �
 ├── AGENTS.md                     # 工作约定
 ├── CONTRIBUTING.md               # 贡献指南
 ├── CHANGELOG.md                  # 变更记录
-├── COPYRIGHT                     # 版权与商标声明
-└── LICENSE                       # 四条款 BSD 许可
+├── COPYRIGHT                     # 原文与译文版权、BSD-4 全文
+└── LICENSE                       # 项目代码与治理文件 BSD-2-Clause
 ```
 
 ## 约定
@@ -95,4 +95,4 @@ cargo run -p nbup -- lock        # 更新上游快照与锁定清单
 
 ## 许可
 
-原文版权归 The NetBSD Foundation, Inc.，按四条款 BSD 许可使用；译文版权归 FreeBSD 中文社区，按同一许可分发。完整声明见 [`COPYRIGHT`](COPYRIGHT) 与 [`LICENSE`](LICENSE)。
+原文版权归 The NetBSD Foundation, Inc.，译文版权归 FreeBSD 中文社区，二者均按四条款 BSD 许可分发，完整声明与条款见 [`COPYRIGHT`](COPYRIGHT)。项目自有代码（`tools/`）与治理文件按 BSD-2-Clause 分发，见 [`LICENSE`](LICENSE)。

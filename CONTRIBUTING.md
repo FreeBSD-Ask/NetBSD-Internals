@@ -94,4 +94,4 @@ cargo run -p nbup -- lock     # 确认后更新快照与锁文件
 
 ## 许可
 
-贡献即表示同意按 [`LICENSE`](LICENSE)（四条款 BSD）分发。译文版权归 FreeBSD 中文社区；原文版权归 The NetBSD Foundation, Inc.。
+译文贡献按 [`COPYRIGHT`](COPYRIGHT) 所载四条款 BSD 分发；代码与治理文件贡献按 [`LICENSE`](LICENSE) 的 BSD-2-Clause 分发。译文版权归 FreeBSD 中文社区；原文版权归 The NetBSD Foundation, Inc.。

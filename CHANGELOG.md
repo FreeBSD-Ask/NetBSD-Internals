@@ -13,6 +13,9 @@
 - 源文版本钉：`upstream/SOURCES.lock.json` 与 `upstream/en/` 快照。
 - Rust 工具 `nbup`：`lock`、`check`、`diff`、`check-md`、`coverage`、`check-code`。
 - 项目治理文件：`AGENTS.md`、`CONTRIBUTING.md`、`TERMINOLOGY.md`、`COPYRIGHT`、`LICENSE`。
+- 书名定为《NetBSD 内部机制》。
+- 许可分层：原文与译文按四条款 BSD（见 `COPYRIGHT`），`tools/` 与治理文件按 BSD-2-Clause（见 `LICENSE`）。
+- `.github/workflows/upstream-check.yml`：仅 `workflow_dispatch` 的手动上游检查，不设定时任务。
 - `TODO-UPSTREAM.md`：源文 56 处可见 `XXX` / `TODO` 的汇总清单。
 - `images/README.md`：图片本地化规则（源文当前无插图）。
 - 版本控制调整：取消 `.gitignore` 对 `tools/` 与 `upstream/` 的忽略，源快照与工具随仓库分发。

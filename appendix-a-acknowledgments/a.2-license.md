@@ -2,7 +2,7 @@
 
 <a id="licenses"></a>
 
-> **译者注**：以下为源文所载许可条款的英文原文，具有法律效力。本书不翻译法律文本，以免产生歧义；译文整体按同一许可分发，完整声明另见仓库根目录的 [`COPYRIGHT`](../COPYRIGHT) 与 [`LICENSE`](../LICENSE)。
+> **译者注**：以下为源文所载许可条款的英文原文，具有法律效力。本书不翻译法律文本，以免产生歧义；译文整体按同一许可分发，完整声明见仓库根目录的 [`COPYRIGHT`](../COPYRIGHT)，项目代码许可见 [`LICENSE`](../LICENSE)。
 
 Copyright (c) 2005, 2006 The NetBSD Foundation, Inc. All rights reserved.
 

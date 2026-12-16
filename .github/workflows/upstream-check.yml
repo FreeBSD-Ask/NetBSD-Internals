@@ -1,0 +1,26 @@
+name: 上游变更检查
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+
+      - name: 安装 Rust 工具链
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: 比对上游修订
+        working-directory: tools
+        run: |
+          set +e
+          cargo run -p nbup -- check > upstream-check.log 2>&1
+          code=$?
+          cat upstream-check.log >> "$GITHUB_STEP_SUMMARY"
+          exit $code

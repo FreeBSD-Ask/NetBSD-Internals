@@ -1,10 +1,10 @@
 # AGENTS.md
 
-本文件是本仓库的工作约定，适用于所有自动化代理与人类贡献者。与 `CONTRIBUTING.md` 重叠处以本文件为准；与 `LICENSE` 冲突时以 `LICENSE` 为准。
+本文件是本仓库的工作约定，适用于所有自动化代理与人类贡献者。与 `CONTRIBUTING.md` 重叠处以本文件为准；与 `COPYRIGHT`（译文）或 `LICENSE`（自有代码）冲突时，以相应文件为准。
 
 ## 项目定位
 
-- 项目：NetBSD Internals 中文全译，署名“FreeBSD 中文社区”。
+- 项目：*NetBSD Internals*（《NetBSD 内部机制》）中文全译，署名“FreeBSD 中文社区”。
 - 读者：具备 C 语言与操作系统基础、要阅读或修改 NetBSD 内核的工程师与研究者。
 - 质量等级：Q-A（出版级）；语域 R2（学术技术）。
 - 交付物：仅 Markdown，采用 GitBook 兼容的 `SUMMARY.md` 目录；不生成站点或 PDF。
@@ -27,8 +27,8 @@
 ├── CHANGELOG.md                  # 版本与同步记录
 ├── AGENTS.md                     # 本文件
 ├── TERMINOLOGY.md                # 维护用术语库（不进入书中目录）
-├── COPYRIGHT                     # 上游与译者版权声明
-├── LICENSE                       # 四条款 BSD 全文
+├── COPYRIGHT                     # 原文与译文版权、BSD-4 全文
+├── LICENSE                       # 项目代码与治理文件 BSD-2-Clause
 ├── 00-preface/
 │   └── preface.md
 ├── 01-memory-management/
@@ -167,6 +167,6 @@ cargo run -p nbup -- lock
 
 ## 许可
 
-- 原文版权归 The NetBSD Foundation, Inc.，按四条款 BSD 许可使用。
-- 译文版权归 FreeBSD 中文社区，按同一许可分发。
-- 任何再分发必须保留 `COPYRIGHT` 中的版权声明、条款与免责声明。
+- 原文与译文版权归 The NetBSD Foundation, Inc. 与 FreeBSD 中文社区，按四条款 BSD 许可分发；完整声明与条款见 `COPYRIGHT`。
+- `tools/` 自有代码与治理文件按 BSD-2-Clause 分发，见 `LICENSE`。
+- 任何再分发必须保留 `COPYRIGHT` 中的版权声明、条款与免责声明；代码部分保留 `LICENSE` 的条款。
