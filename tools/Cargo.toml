@@ -1,0 +1,9 @@
+[workspace]
+resolver = "3"
+members = ["nbup"]
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = "warn"
