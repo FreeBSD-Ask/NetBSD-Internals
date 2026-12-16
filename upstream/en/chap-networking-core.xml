@@ -1,0 +1,918 @@
+<!-- $NetBSD: chap-networking-core.xml,v 1.1 2007/06/09 11:33:38 dsieger Exp $ -->
+
+<chapter id="chap-networking-core">
+  <title>Networking</title>
+
+  <para>This chapter describes code modules related to core
+  networking.  It begins with a discussion on core networking
+  components: the routing code, sockets and mbufs.  After this
+  attention is given to the TCP/IP suite.  Information on
+  services provided by the networking stack, including various
+  pseudo devices, can be found from the chapter on
+  <link linkend="chap-networking-services">networking services</link>
+  .</para>
+
+  <para>This chapter describes only the involved interfaces and is
+  meant to give an overview for people wishing to work with the
+  code.  A line-by-line discussion on most parts of the networking
+  subsystem can be found from TCP/Illustrated, Vol2.  It is still
+  mostly accurate these days, and this chapter does not attempt
+  to rewrite what was already written.</para>
+
+  <sect1 id="netcore-routing">
+    <title>Routing</title>
+
+    <para>The routing code controls the flow of all packets within
+    the networking subsystem.  It makes the decision of where a
+    packet with a given destination address should be sent next.
+    The current routing table can be dumped using the command
+    <command>netstat -r</command>; going over the normal table
+    contents may be beneficial for the following discussion.</para>
+
+    <para>For example, in TCP/IP networking the routing module
+    forwards the packets to the correct addresses and is involved
+    in choosing the network interface through which the packets
+    should go.  The decision whether to send to an intermediate
+    gateway or directly to the target is made here.  And, finally,
+    link layer lookups are done, which in the case of Ethernet and
+    IPv4 would be ARP.</para>
+
+    <para>One important concept in the routing subsystem is cloning
+    routes.  These routes are "cloned" to create a more specific
+    route each time they are resolved; copy-on-read if it makes
+    any sense.  A natural example is an interface route to the
+    local Ethernet.  Any packet sent through this link will get a
+    cloned route entry for ARP resolution.  This enables the caching
+    of ARP responses without adding any explicit support for it on
+    the routing layer.</para>
+
+    <para>The routing code can be thought to consist of three separate
+    entities.  An overview will be given now and a more dedicated
+    discussion can be found later.
+
+      <itemizedlist>
+	<listitem>
+	  <para>The routing database backend is implemented in
+	  <filename>net/radix.c</filename>.  As hinted by the name,
+	  the internal structure is a radix tree.
+	  </para>
+	</listitem>
+
+	<listitem>
+	  <para>The route query and control interface is located in
+	  <filename>net/route.c</filename>.  This module is accessed
+	  from within the kernel and parameters are passed mainly
+	  using the <structname>struct route</structname> and the
+	  <structname>struct rtentry</structname> structures.</para>
+	</listitem>
+
+	<listitem>
+	  <para>The routing socket interface is located in
+	  <filename>net/rtsock.c</filename>.  It is used to control
+	  the routing table entries from userspace and is accessed
+	  by opening a socket in the protocol family
+	  <symbol>PF_ROUTE</symbol>.</para>
+	</listitem>
+      </itemizedlist>
+    </para>
+
+    <para>It is good to keep in mind that routing control messages
+    can come either from a process in the operating system
+    (user running <command>/sbin/route</command>, <command>gated</command>,
+    etc.) or from the network (e.g. ICMP).  This explains why
+    internally some portions are controlled and parameters passed
+    using a fashion similar to what the routing socket uses.</para>
+
+    <sect2 id="netcore-routing-radix">
+      <title>Network Routing DB Backend</title>
+
+      <para>This section describes the interface to the radix tree
+      routing database.  The actual internal operation of the radix
+      code is beyond the scope of this document and can be found,
+      for example, in TCP/IP Illustrated Vol2.  Much of the complexity
+      of this module is due to its aspiration to be as generic as
+      possible and adaptable to any networking domain.</para>
+
+      <para>A radix tree is accessed mostly through the member
+      functions in <structname>struct radix_node_head</structname>
+      (but there are some exceptions).  These function pointers
+      are initialized after a radix tree is created with
+      <function>rn_inithead</function> called from each networking
+      domain's initialization routine.  The head is then stored in
+      the global array <varname>rt_tables</varname> using the domain
+      type as the indexing value.</para>
+
+      <para>As arguments the radix tree functions take <type>void *</type>'s,
+      which point to a <structname>struct sockaddr</structname>
+      type of data structure.  But since the radix tree layer treats
+      the arguments as opaque data and a <structname>struct
+      sockaddr</structname> contains header data (such as the
+      sockaddr family <structfield>sa_family</structfield> or,
+      specific to IP, the port <structfield>sin_port</structfield>)
+      before the actual network address, each networking domain
+      specifies a bit offset where the network address is located.
+      This offset is given in <structname>struct domain</structname>
+      by <varname>dom_rtoffset</varname> and used when testing
+      against the supplied <type>void *</type>'s.  Additionally,
+      the radix tree expects to find the length of the structure
+      underlying the <type>void *</type> at the first byte of the
+      provided argument.  This also matches the (BSD)
+      <structname>struct sockaddr</structname> layout.</para>
+
+      <para>
+      Most of the interface methods are located in the <structname>struct
+      radix_node_head</structname> accessible through
+      <varname>rt_tables</varname>.  Theoretically the jump through the
+      function pointer hoop is unnecessary, since the pointers are
+      initialized to the same values for all trees in
+      <filename>net/radix.c</filename>.  Not all of the members of the
+      structure are ever used and only the ones used are described
+      here.  Included in the description are also the ones not
+      provided through function pointers, but accessed directly.
+      They can be differentiated by looking at the function prefix:
+      ones inside <structname>radix_node_head</structname> start with
+      <symbol>rnh</symbol>, while directly accessed ones start
+      with <symbol>rn</symbol>.
+
+      <table id="table-radix_node_head-interfaces">
+        <title><structname>struct radix_node_head</structname> interfaces</title>
+	<tgroup cols="2">
+	  <colspec colnum="1" colname="col1" colwidth="1*"/>
+	  <colspec colnum="2" colname="col2" colwidth="2*"/>
+	  <thead>
+	    <row>
+	      <entry>name</entry>
+	      <entry>description</entry>
+	    </row>
+	  </thead>
+	  <tbody>
+	    <row>
+	      <entry>rnh_addaddr</entry>
+	      <entry>Adds an entry with the given address and netmask to
+		     the database.  The storage space for the database
+		     structures is provided by the caller as an argument
+		     (usually these are part of <structname>struct
+		     rtentry</structname>, as we will see later).
+		     The route target is already prefilled
+		     into the storage space by the caller.
+		     </entry>
+	    </row>
+
+	    <row>
+	      <entry>rnh_deladdr</entry>
+	      <entry>Removes an address with a matching netmask from
+		     the given radix database.</entry>
+	    </row>
+
+	    <row>
+	      <entry>rnh_matchaddr</entry>
+	      <entry>Locate the entry in the database which provides
+		     the best match for the given address.  "Best match"
+		     is defined as the match having the longest prefix of
+		     1-bits in the netmask.</entry>
+	    </row>
+
+	    <row>
+	      <entry>rnh_lookup</entry>
+	      <entry>Locate the most exact entry in the database for the
+		     given address with the netmask of the entry matching
+		     the argument given.</entry>
+	    </row>
+
+	    <row>
+	      <entry>rnh_walktree</entry>
+	      <entry>Walks the database calling the provided function for
+		     each entry.  This is useful e.g. for dumping the
+		     entire routing table or flushing routes cloned from
+		     a certain parent entry.</entry>
+	    </row>
+
+	    <row>
+	      <entry>rn_search</entry>
+	      <entry>Returns the leaf node found at the end of the bit
+		     comparisons.  This is either a match or the leaf in the
+		     the tree that should be backtracked to find
+		     a match.</entry>
+	    </row>
+
+	    <row>
+	      <entry>rn_refines</entry>
+	      <entry>Compares two netmasks and checks which one has more
+		     bits set, i.e. which one is "more exact".</entry>
+	    </row>
+
+	    <row>
+	      <entry>rn_addmask</entry>
+	      <entry>Enters the supplied netmask into the netmask tree.</entry>
+	    </row>
+
+	  </tbody>
+	</tgroup>
+      </table>
+      </para>
+
+    </sect2>
+
+    <sect2 id="netcore-routing-route">
+      <title>Routing Interface</title>
+
+      <para>
+      The route interface implemented in <filename>net/route.c</filename>
+      is used by the kernel proper when it requires routing services to
+      discover where a packet should be sent to.</para>
+
+      <para>The argument passing to this modules revolves around, in
+      addition to <structname>struct sockaddr</structname> and the
+      radix structures mentioned in the previous chapter, two structures:
+      <structname>struct route</structname> and <structname>struct
+      rtentry</structname>.
+      </para>
+
+      <para>The structure <structname>struct route</structname> contains
+      a <structname>struct rtentry</structname> in addition to a
+      <structname>struct sockaddr</structname> signalling the destination
+      address for the route.  The destination is decoupled from the
+      routing information so that multiple destinations could share
+      the same route structure; think outgoing connections routed to
+      the gateway, for example.
+      </para>
+
+      <para>The routing information itself is contained in
+      <structname>struct rtentry</structname> defined in
+      <filename>net/route.h</filename>.  It consists of the
+      following fields:
+
+      <table id="table-rtentry-members">
+        <title><structname>struct rtentry</structname> members</title>
+	<tgroup cols="3">
+	  <colspec colnum="1" colname="col1" colwidth="1*"/>
+	  <colspec colnum="2" colname="col2" colwidth="1*"/>
+	  <colspec colnum="3" colname="col3" colwidth="3*"/>
+	  <thead>
+	    <row>
+	      <entry>type</entry>
+	      <entry>name</entry>
+	      <entry>description</entry>
+	    </row>
+	  </thead>
+
+	  <tbody>
+	    <row>
+	      <entry><type>struct radix_node [2]</type></entry>
+	      <entry><structfield>rt_nodes</structfield></entry>
+	      <entry>radix tree glue</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>struct sockaddr *</type></entry>
+	      <entry><structfield>rt_gateway</structfield></entry>
+	      <entry>gateway address</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>int</type></entry>
+	      <entry><structfield>rt_flags</structfield></entry>
+	      <entry>flags</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>u_long</type></entry>
+	      <entry><structfield>rt_use</structfield></entry>
+	      <entry>number of times the route was used</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>struct ifnet *</type></entry>
+	      <entry><structfield>rt_ifp</structfield></entry>
+	      <entry>pointer to the interface structure of the route
+		     target</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>struct ifaddr *</type></entry>
+	      <entry><structfield>rt_ifa</structfield></entry>
+	      <entry>Pointer to the interface address of the route
+		     target.  The sockaddr behind this pointer can
+		     be for example of type <type>struct sockaddr_in</type>
+		     or <type>struct sockaddr_dl</type>.</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>const struct sockaddr *</type></entry>
+	      <entry><structfield>rt_genmask</structfield></entry>
+	      <entry>Cloning mask for struct sockaddr.</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>caddr_t</type></entry>
+	      <entry><structfield>rt_llinfo</structfield></entry>
+	      <entry>Link level structure pointer.  For example, this
+		     will point to <structname>struct llinfo_arp</structname>
+		     for Ethernet.</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>struct rt_metrics</type></entry>
+	      <entry><structfield>rt_rmx</structfield></entry>
+	      <entry>The route metrics used by routing protocols.
+		     This includes information such as the path MTU
+		     and estimated RTT and RTT variance.</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>struct rtentry *</type></entry>
+	      <entry><structfield>rt_gwroute</structfield></entry>
+	      <entry>In the case of a gateway route, this contains
+		     (after it is resolved) the route to the gateway.
+		     For example, on IP/Ethernet, the route containing
+		     the gateway IP address will have a pointer to the
+		     gateway MAC address route here.</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>LIST_HEAD(, rttimer)</type></entry>
+	      <entry><varname>rt_timer</varname></entry>
+	      <entry>Misc. timers associated with a route.  This queue
+		     is accessed through the <function>rt_timer</function>*
+		     family of functions declared in
+		     <filename>net/route.h</filename>.</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>struct rtentry *</type></entry>
+	      <entry><varname>rt_parent</varname></entry>
+	      <entry>The parent of a cloned route.  This is used for
+		     cleanup when the parent route is removed.</entry>
+	    </row>
+
+	  </tbody>
+	</tgroup>
+      </table></para>
+
+      <para>Routes can be queried through two different interfaces:
+      <programlisting>
+	void rtalloc(struct route *ro);
+	struct rtentry *rtalloc1(const struct sockaddr *dst, int report);
+      </programlisting>
+      The difference is that the former is a convenience function which
+      skips the routing lookup in case the <structname>rtentry</structname>
+      contained within <structname>struct route</structname> already
+      contains a route that is up.  As an example, <structname>struct
+      route</structname> is included in <structname>struct
+      inpcb</structname> to act as a route cache.  It helps especially
+      for TCP connections, where the endpoint does not change and
+      therefore the route remains the same.</para>
+
+      <para>The latter is used to lookup information from the
+      routing database.  The <varname>report</varname> parameter
+      is overloaded to control two operations: whether to create
+      a routing socket message in case there is no route available
+      and whether to clone a route in case the resolved route is
+      a cloning route (quite clearly both of these conditions cannot be
+      true during the same lookup, so the only possibility for
+      ambiguity is for the programmers).</para>
+
+      <para>After routing information (<structname>struct
+      rtentry</structname>) is no longer needed, the routing entry
+      is to be released using <function>rtfree</function>.  This takes
+      care of appropriate reference counting and releasing the underlying
+      data structures.  Notice that this does not delete a routing table
+      entry, it merely releases a route entry created from a routing
+      table entry.</para>
+    </sect2>
+
+    <sect2 id="netcore-routing-rtsock">
+      <title>Routing Sockets</title>
+
+      <para>Routing sockets are used for controlling the routing
+      table.  The routing socket kernel portion is implemented
+      in the file <filename>net/rtsock.c</filename>.</para>
+
+      <para> While in BSD systems the routing code is within the
+      kernel, the decisions on the routing table entries are
+      controlled from outside, usually from a userspace routing
+      daemon.  The routing socket (simply a socket of type
+      <symbol>PF_ROUTE</symbol>) enables the communication between
+      the user and kernel portions.  For simpler systems, such as
+      normal desktop machines with essentially the default gateway
+      address being the only routing information, the routing socket
+      is used to set the gateway address.  Smart routers will use
+      this interface for programs such as <command>routed</command>.</para>
+
+      <para>The routing socket acts like any other socket: it is
+      possible to write to it or read from it.  Writing (from the
+      userland perspective) is handled by
+      <function>route_output</function>, while data is transferred
+      to userspace using the <function>raw_input</function> call
+      giving raw data and the routing socket addressing identifiers
+      as the parameters.</para>
+
+      <para>The data passed through the routing socket is described
+      by a structure called <structname>struct rt_msghdr</structname>,
+      which is declared in <filename>net/route.h</filename>.  The message
+      type field in the header identifies the type of activity taking
+      place, e.g. <symbol>RTM_ADD</symbol> means adding a new route
+      and <symbol>RTM_REDIRECT</symbol> means redirecting an existing
+      route.  In the latter case, the input comes from the network
+      e.g. in the form of an ICMP packet.</para>
+
+      <para>The addresses involved with the routing messages are
+      handled in a somewhat non-obvious way within the file
+      <filename>net/rtsock.c</filename>.  They are passed as binary
+      data in the message, read into a structure called <structname>struct
+      rt_addrinfo</structname>, and used like local variables throughout
+      the file because of preprocessor magic such as the following:
+      <programlisting>#define dst     info.rti_info[RTAX_DST]</programlisting>
+      </para>
+
+      <para>To be compatible with the routing socket and its
+      propagation of information, networking subsystems should
+      support the <function>rtrequest</function> interface.  It
+      is called through the <structfield>if_rtrequest</structfield>
+      member in <structname>struct ifaddr</structname>.  Examples include
+      <function>arp_rtrequest</function> for Ethernet interfaces
+      and <function>llc_rtrequest</function> in the OSI ISO stack.
+      Rtrequest methods handle the same requests as what are
+      communicated via the routing socket (<symbol>RTM_ADD</symbol>,
+      <symbol>RTM_DELETE</symbol>, ...), but the actual routing socket
+      message layout is handled within the routing socket code.</para>
+
+    </sect2>
+
+  </sect1>
+
+
+  <sect1 id="netcore-sockets">
+    <title>Sockets</title>
+
+    <para>The Berkeley abstraction for a communication endpoint is
+    called a socket.  From the userspace perspective, the handle
+    to a socket is an integer, no different from any other descriptor.
+    There are differences, such as support for interface calls reserved
+    only for sockets (<function>getsockopt</function>,
+    <function>setsockopt</function>, etc.), but on the basic level, the
+    interface is the same.</para>
+
+    <para>However, under the hood things diverge quickly.  The integer
+    descriptor value is used to lookup the kernel internal file
+    descriptor structure, <structname>struct file</structname>, as
+    usual.  After this the socket data structure, <structname>struct
+    socket</structname> is found from the pointer
+    <structfield>f_data</structfield> in <structname>struct
+    file</structname>.</para>
+
+    <para>When discussing sockets it is important to remember that
+    they were designed as an abstraction to the underlying
+    protocol layers.</para>
+
+    <sect2 id="netcore-sockets-structure">
+      <title>Socket Data Structure</title>
+
+      <para>Inside the kernel, a socket's information is contained within
+      <structname>struct socket</structname>.  This structure is not
+      defined in <filename>sys/socket.h</filename>, which mostly deals with
+      the user-kernel interface, but rather in
+      <filename>sys/socketvar.h</filename>.
+      </para>
+
+      <para>
+      <table id="table-socket-members">
+        <title><structname>struct socket</structname> members</title>
+	<tgroup cols="3">
+	  <colspec colnum="1" colname="col1" colwidth="1*"/>
+	  <colspec colnum="2" colname="col2" colwidth="1*"/>
+	  <colspec colnum="3" colname="col3" colwidth="3*"/>
+	  <thead>
+	    <row>
+	      <entry>type</entry>
+	      <entry>name</entry>
+	      <entry>description</entry>
+	    </row>
+	  </thead>
+
+	  <tbody>
+	    <row>
+	      <entry><type>short</type></entry>
+	      <entry><structfield>so_type</structfield></entry>
+	      <entry>The generic socket type.  Well-known examples
+		     are <symbol>SOCK_STREAM</symbol> and
+		     <symbol>SOCK_DGRAM</symbol></entry>
+	    </row>
+
+	    <row>
+	      <entry><type>short</type></entry>
+	      <entry><structfield>so_options</structfield></entry>
+	      <entry>socket options.  Most of these, such as
+		<symbol>SO_REUSEADDR</symbol>, can be set using
+		<function>setsockopt</function>.  Others, such as
+		<symbol>SO_ACCEPTCONN</symbol> as set using other
+		methods (in this case calling <function>listen</function>)
+		</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>short</type></entry>
+	      <entry><structfield>so_linger</structfield></entry>
+	      <entry>Time the socket lingers on after being closed.
+		Used if <symbol>SO_LINGER</symbol> is set.  An example
+		user is TCP.</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>short</type></entry>
+	      <entry><structfield>so_state</structfield></entry>
+	      <entry>internal socket state flags controlled by the
+		kernel.  Some, however, are indirectly settable
+		by userspace, for example <symbol>SS_ASYNC</symbol>
+		to deliver async I/O notifications.</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>const struct protosw *</type></entry>
+	      <entry><structfield>so_proto</structfield></entry>
+	      <entry>socket protocol handle.  This is used to attach
+		the socket to a certain protocol, for example IP/UDP.
+		The socket protocol requests, such as
+		<symbol>PRU_USRREQ</symbol> used for sending packets,
+		are accessed through this member.  See also
+		<link linkend="netcore-sockets-proto">section on socket
+		protocol support</link>.</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>short</type></entry>
+	      <entry><structfield>so_timeo</structfield></entry>
+	      <entry>connection timeout, not used except as a wakeup()
+		address(?)</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>u_short</type></entry>
+	      <entry><structfield>so_error</structfield></entry>
+	      <entry>an error value.  This field is used to store
+		error values that should be returned to socket routine
+		callers once they are executed/scheduled.</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>pid_t</type></entry>
+	      <entry><structfield>so_pgid</structfield></entry>
+	      <entry>the pgid use to identify the target for
+		socket-related signal delivery.</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>u_long</type></entry>
+	      <entry><structfield>so_oobmark</structfield></entry>
+	      <entry>counter to the oob mark</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>struct sockbuf</type></entry>
+	      <entry><structfield>so_snd, so_rcv</structfield></entry>
+	      <entry>Socket send and receive buffers, see
+		<link linkend="netcore-sockets-sockbuf">section on socket
+		buffers</link> for further information.</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>void (*so_upcall)</type></entry>
+	      <entry><structfield>so_upcall</structfield></entry>
+	      <entry>In-kernel upcall to make when a socket wakeup
+		occurs.  The canonical example is nfs, which uses
+		sockets from inside the kernel for network
+		request servicing.</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>caddr_t</type></entry>
+	      <entry><structfield>so_upcallarg</structfield></entry>
+	      <entry>argument to be passed <function>so_upcall</function>.
+		</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>int (*so_send)</type></entry>
+	      <entry><structfield>so_send</structfield></entry>
+	      <entry>socket receive method.  This is always currently
+		<function>sosend</function> (which eventually leads to
+		<structfield>so_proto</structfield>'s
+		<symbol>PR_USRREQ</symbol>), but might change in the
+		future.</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>int (*so_receive)</type></entry>
+	      <entry><structfield>so_receive</structfield></entry>
+	      <entry>socket receive method.
+		Same holds as for <structfield>so_send</structfield>.
+		</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>struct mowner *</type></entry>
+	      <entry><structfield>so_mowner</structfield></entry>
+	      <entry>owner of the mbuf's for the socket, used to track
+		mbufs other than socket buffer mbufs.  This can be
+		used to debug mbuf leaks.  Available only when the
+		kernel is compiled with <symbol>options
+		MBUFTRACE</symbol>.</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>struct uidinfo *</type></entry>
+	      <entry><structfield>so_uidinfo</structfield></entry>
+	      <entry>socket owner information.  This is currently used to
+		limit socket buffer size.</entry>
+	    </row>
+
+	  </tbody>
+	</tgroup>
+      </table>
+      Additionally, <structfield>so_head</structfield>,
+      <structfield>so_onq</structfield>, <structfield>so_q0</structfield>,
+      <structfield>so_q</structfield>, <structfield>so_qe</structfield>,
+      <structfield>so_qlen</structfield> and
+      <structfield>so_qlimit</structfield> are use to queue and
+      control incoming partial connections and handle aborts.
+      </para>
+
+    </sect2>
+
+    <sect2 id="netcore-sockets-sockbuf">
+      <title>Socket Buffers</title>
+
+      <para>The socket buffer plays a critical role in the operation
+      of the networking subsystem.  It is used to buffer incoming data
+      before it is read by the application and outgoing data before it
+      can be sent to the network.  As noted above, a
+      <structname>struct socket</structname> contains two socket buffers,
+      one for each direction.  A socket buffer is described by
+      <structname>struct sockbuf</structname> in
+      <filename>sys/socketvar.h</filename>.</para>
+
+      <para>
+      <table id="table-sockbuf-members">
+        <title><structname>struct sockbuf</structname> members</title>
+	<tgroup cols="3">
+	  <colspec colnum="1" colname="col1" colwidth="1*"/>
+	  <colspec colnum="2" colname="col2" colwidth="1*"/>
+	  <colspec colnum="3" colname="col3" colwidth="3*"/>
+	  <thead>
+	    <row>
+	      <entry>type</entry>
+	      <entry>name</entry>
+	      <entry>description</entry>
+	    </row>
+	  </thead>
+
+	  <tbody>
+	    <row>
+	      <entry><type>struct selinfo</type></entry>
+	      <entry><structfield>sb_sel</structfield></entry>
+	      <entry>Contains the information on which process
+		     (if any) wants to know about changes in the
+		     socket, for example <function>poll</function>
+		     called with <symbol>POLLOUT</symbol> on the
+		     socket.</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>struct mowner *</type></entry>
+	      <entry><structfield>sb_mowner</structfield></entry>
+	      <entry>Used to track owners of the socket buffer
+		     mbufs, tracking enabled by <symbol>options
+		     MBUFTRACE</symbol>.</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>u_long</type></entry>
+	      <entry><structfield>sb_cc</structfield></entry>
+	      <entry>counter for octets in the buffer.</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>u_long</type></entry>
+	      <entry><structfield>sb_hiwat</structfield></entry>
+	      <entry>high water mark for the socket buffer</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>u_long</type></entry>
+	      <entry><structfield>sb_mbcnt</structfield></entry>
+	      <entry>bytes allocated as mbuf memory in the socket
+		buffer.  This is the sum of regular mbufs and
+		mbuf externals.</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>u_long</type></entry>
+	      <entry><structfield>sb_mbmax</structfield></entry>
+	      <entry>maximum amount of mbuf memory that is allowed to
+		be allocated for the socket buffer.</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>long</type></entry>
+	      <entry><structfield>sb_lowat</structfield></entry>
+	      <entry>low watermark for socket buffer.  Writing is
+		disallowed unless there is more than the low watermark
+		space in the socket and conversely reading is disallowed,
+		if there is less data than the low watermark.</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>struct mbuf *</type></entry>
+	      <entry><structfield>sb_mb, sb_mbtail,
+		     sb_lastrecord</structfield></entry>
+	      <entry>mbuf chains associated with the socket buffer</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>int</type></entry>
+	      <entry><structfield>sb_flags</structfield></entry>
+	      <entry>flags for the socket buffer, such as locking
+		and async I/O information</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>int</type></entry>
+	      <entry><structfield>sb_timeo</structfield></entry>
+	      <entry>time to wait for send space or receivable data.</entry>
+	    </row>
+
+	    <row>
+	      <entry><type>u_long</type></entry>
+	      <entry><structfield>sb_overflowed</structfield></entry>
+	      <entry>statistics on times we had to drop data due to
+		the socket buffer being full.</entry>
+	    </row>
+
+	  </tbody>
+	</tgroup>
+      </table>
+      </para>
+
+      <para>Socket buffers are manipulated by the <function>sb*</function>
+	family of functions.  Examples include <function>sbappend</function>,
+	which appends data to the socket buffer (it assumes that relevant
+	space checks have been made prior to calling it) and
+	<function>sbdrop</function>, which is used to remove packets from
+	the front of a socket buffer queue.  The latter is used also
+	by e.g. TCP for removing ACKed data from the send buffer (recall
+	that "original" TCP requires to ACK data in-order).
+      </para>
+
+      </sect2>
+
+    <sect2 id="netcore-sockets-creation">
+      <title>Socket Creation</title>
+
+      <para>A socket is created by making the system call
+      <function>socket</function>, which is handled inside the
+      kernel by <function>sys__socket30</function> in
+      <filename>kern/uipc_syscalls.c</filename>
+      (<function>sys_socket</function> is reserved for compat30
+      ABI).   First, a file descriptor structure is allocated for
+      the socket using <function>fdalloc</function>.  Then, the
+      socket structure itself is created and initialized in
+      <function>socreate</function> in
+      <filename>kern/uipc_socket.c</filename>.</para>
+
+      <para><function>socreate</function> reserves memory for the socket data
+      structure from a pool and initializes the members that were
+      discussed in the section <link linkend="netcore-sockets-structure">Socket
+      Data Structure</link>.  It also calls the socket's protocol's
+      <function>pr_usrreq</function> method with the
+      <symbol>PRU_ATTACH</symbol> argument.  This allows to do
+      protocol-specific initialization, such as reserve memory for
+      protocol control blocks.</para>
+    </sect2>
+
+    <sect2 id="netcore-sockets-operation">
+      <title>Socket Operation</title>
+
+      <para>Sockets are handled through the <function>so*</function> family
+      if functions.  Some of them map directly to system calls, such
+      as <function>sobind</function> and <function>soconnect</function>,
+      while others, such as <function>sofree</function> are meant for
+      kernel internal consumption.</para>
+
+      <para>Socket control routines take data arguments in the form
+      of the memory buffers (mbufs) used in the networking stack.  The
+      callers of these functions must be prepared to handle mbufs,
+      although usually this can arranged for with a calls to
+      <function>sockargs</function>.  It should be noted, that the comment
+      above the function takes an attitude towards this behaviour:
+      <programlisting>/*
+ * XXX In a perfect world, we wouldn't pass around socket control
+ * XXX arguments in mbufs, and this could go away.
+ */</programlisting>
+      Note: In case a perfect world is some day being planned, the author
+      should also be contacted, since he can contribute a whole lot of
+      ideas for that goal.</para>
+
+      <para>The critical socket routines are <function>sosend</function>
+      and <function>soreceive</function>.  These are used for transmitting
+      and receiving network data.  They make sure that the socket is in
+      the correct state for data transfer, handle buffering issues and
+      call the socket protocol methods for doing data access.  They
+      are, as mentioned above in the socket member discussion, not called
+      directly but rather through the <structfield>so_send</structfield>
+      and <structfield>so_receive</structfield> members.</para>
+    </sect2>
+
+    <sect2 id="netcore-sockets-destroy">
+      <title>Socket Destruction</title>
+
+      <para>Sockets are destroyed once they are no longer useful.  This
+      is done when their reference count in the file descriptor
+      table drops to zero.  The socket is first disconnected, if
+      it was connected at all.  Then, if the socket option
+      <symbol>SO_LINGER</symbol> was set, the socket lingers around
+      until either the timer expires or the connection is closed.  After
+      this the socket is detached from its associated protocol and
+      finally freed.</para>
+
+    </sect2>
+
+    <sect2 id="netcore-sockets-proto">
+      <title>Protocol Support</title>
+
+      <para>Each protocol (e.g. TCP/IP or UDP/IP) has operations which
+      depend on its functionality.   These are controlled through the
+      <structfield>so_proto</structfield> member in
+      <structname>struct socket</structname>.  While the member provides
+      many different interfaces, the socket is interested in two:
+      <function>pr_ctloutput</function>, which is used for control output
+      and <function>pr_usrreq</function>, which is used for user
+      requests.  Additionally, the socket code is interested in the flags
+      set for the protocol pointed to by <structfield>so_proto</structfield>.
+      These flags are defined in <filename>sys/protosw.h</filename>, but
+      examples include <symbol>PR_CONNREQUIRED</symbol> and
+      <symbol>PR_LISTEN</symbol>, both of which the TCP protocol sets
+      but UDP sets neither.</para>
+
+      <para>Control output is used to set or get parameters specific to
+      the protocol.  These are called from the kernel implementations of
+      <function>setsockopt</function> and <function>getsockopt</function>.
+      If the level parameter for the calls is set appropriately,
+      the calls will trickle to the correct layer (e.g. TCP or IP)
+      before taking action.  For instance, <function>tcp_ctloutput</function>
+      checks if the request is for itself and proceeds to query
+      the IP layer if it discovers that the call should be passed down.</para>
+
+      <para>The user request method handles multiple types of different
+      requests coming from the user.  A complete list is defined
+      in <filename>sys/protosw.h</filename>, but examples include
+      <symbol>PRU_BIND</symbol> for binding the protocol to an address
+      (e.g. making data received at an address:port UDP pair accepted),
+      <symbol>PRU_CONNECT</symbol> for initiating a protocol level
+      connect (e.g. TCP handshake) and <symbol>PRU_SEND</symbol> for
+      sending data.</para>
+    </sect2>
+
+  </sect1>
+
+  <sect1 id="netcore-mbufs">
+    <title>mbufs</title>
+
+    <para>The data structure used to pass data around in the networking
+    code is known as an mbuf.  An mbuf is described by
+    <structname>struct mbuf</structname>, which is defined in
+    <filename>sys/mbuf.h</filename>.  However, it is not defined in
+    the regular fashion, but rather through the macro
+    <symbol>MBUF_DEFINE</symbol>.  To understand the need for this
+    trickery, we need to first look at the structure of an mbuf.</para>
+
+    <para>To accommodate for the needs of networking subsystem, an
+    mbuf needs to provide cheap operations for prepending headers
+    and stripping them off.  Therefore an mbuf is structured as a
+    list of constant-size <structname>struct mbuf</structname>s, of
+    which each consist of a structure header and optional secondary
+    headers or data.</para>
+
+    <para>this is mostly TODO, still</para>
+
+  </sect1>
+
+  <sect1 id="netcore-ip">
+    <title>IP layer</title>
+
+    <para>TODO</para>
+  </sect1>
+
+  <sect1 id="netcore-udp">
+    <title>UDP</title>
+
+    <para>TODO</para>
+
+  </sect1>
+
+  <sect1 id="netcore-tcp">
+    <title>TCP</title>
+
+    <para>TODO</para>
+
+  </sect1>
+</chapter>

@@ -1,0 +1,453 @@
+<!-- $NetBSD: chap-networking-services.xml,v 1.3 2018/09/23 10:29:57 maxv Exp $ -->
+
+<chapter id="chap-networking-services">
+  <title>Networking Services</title>
+
+  <para>Services built on top of the core networking functionality
+  are described here.  They include, for example, the IEEE 802.11
+  subsystem and the IPsec subsystem.  Additionally, networking pseudo
+  devices and their operation is described.
+  </para>
+
+  <sect1 id="netserv-80211">
+    <title>IEEE 802.11</title>
+
+    <para>The net80211 layer provides functionality required by
+    wireless cards.  It is located under <filename>sys/net80211</filename>.
+    The code is meant to be shared between FreeBSD and NetBSD and therefore
+    NetBSD-specific bits should be attempted to be kept in the source file
+    <filename>ieee80211_netbsd.c</filename> (likewise, there is
+    <filename>ieee80211_freebsd.c</filename> in FreeBSD).</para>
+
+    <para>The ieee80211 interfaces are documented in Chapter
+    9 of the NetBSD manual pages.  This document does not attempt
+    to duplicate information already available there.</para>
+
+    <para>
+    The responsibilities of the net80211 layer are the following:
+      <itemizedlist>
+	<listitem><para>MAC address based access control</para></listitem>
+	<listitem><para>crypto</para></listitem>
+	<listitem><para>input and output frame handling</para></listitem>
+	<listitem><para>node management</para></listitem>
+	<listitem><para>radiotap framework for bpf/tcpdump</para></listitem>
+	<listitem><para>rate adaption</para></listitem>
+	<listitem>
+	  <para>supplementary routines such a kernel diagnostic output,
+	  conversion functions and resource management</para>
+	</listitem>
+      </itemizedlist>
+    </para>
+
+    <para>The ieee80211 layer positions itself logically between
+    the device driver and the ethernet module, although for
+    transmission it is called indirectly by the device driver instead
+    of control passing straight through it.  For input, the ieee80211
+    layer receives packets from the device driver, strips any
+    information useful only to wireless devices and in case of data
+    payload proceeds to hand the Ethernet frame up to
+    <function>ether_input</function>.</para>
+
+    <sect2 id="netserv-80211-dev">
+      <title>Device Management</title>
+
+      <para>The way to describe an ieee80211 device to the ieee80211 layer
+      is by using a <structname>struct ieee80211com</structname>, declared
+      in <filename>sys/net80211/ieee80211_var.h</filename>.
+      It is used to register a device to the ieee80211 from the
+      device driver by calling <function>ieee80211_ifattach</function>.
+      Fields to be filled out by the caller include the
+      underlying <structname>struct ifnet</structname> pointer, function
+      callbacks and device capability flags.  If a device is detached,
+      the ieee80211 layer can be notified with the call
+      <function>ieee80211_ifdetach</function>.
+      </para>
+    </sect2>
+
+    <sect2 id="netserv-80211-node">
+      <title>Nodes</title>
+
+      <para>A node represents another entity in the wireless network.
+      It is usually a base station when operating in BSS mode, but can
+      also represent entities in an ad-hoc network.  A node is described
+      by <structname>struct ieee80211_node</structname>, declared in
+      <filename>sys/net80211/ieee80211_node.h</filename>.  Examples
+      of fields contained in the structure include the node unicast
+      encryption key, current transmit power, the negotiated rate set
+      and various statistics.</para>
+
+      <para>A list of all the nodes seen by a certain device is
+      kept in the <structname>struct ieee80211com</structname>
+      instance in the field <structfield>ic_sta</structfield> and
+      can be manipulated with the helper functions provided in
+      <filename>sys/net80211/ieee80211_node.c</filename>.  The
+      functions include, for example, methods to scan for
+      nodes, iterate through the nodelist and functionality
+      for maintaining the network structure.</para>
+    </sect2>
+
+    <sect2 id="netserv-80211-crypto">
+      <title>Crypto Support</title>
+
+      <para>Crypto support enables the encryption and decryption of
+      the network frames.  It provides a framework for multiple
+      encryption methods such as WEP and null crypto.  Crypto keys
+      are mostly managed through the ioctl interface and inside
+      the ieee80211 layer, and the only time drivers need to worry
+      about them is in the send routine when they must test for
+      an encapsulation requirement and call
+      <function>ieee80211_crypto_encap</function> if necessary.</para>
+    </sect2>
+  </sect1>
+
+
+  <sect1 id="netserv-ipsec">
+    <title>IPSec</title>
+
+    <para>IPSec is collection of security-related protocols: Authentication
+    Header (AH) and Encapsulated Security Payload (ESP).  This section,
+    however, is TODO.</para>
+
+  </sect1>
+
+
+  <sect1 id="netserv-pseudo">
+    <title>Networking pseudo-devices</title>
+
+    <para>A networking pseudo-device does not have a physical
+    hardware component backing the device.  Pseudo devices can be roughly
+    divided into two different categories: pseudo-devices which
+    behave like an interface and devices which are controlled
+    through a device node.  An interface built on top of a
+    pseudo-device acts completely the same as an interface with
+    hardware backing the interface.</para>
+
+    <para>Since there is no backing hardware involved, most of
+    these interfaces can be generated and destroyed dynamically at
+    runtime.  Interfaces that can dynamically de/allocate themselves
+    known as cloning interfaces.  They are created and destroyed
+    by the <command>ifconfig</command> tool by using <command>ifconfig
+    create</command> and <command>ifconfig destroy</command>,
+    respectively.  Additionally, the interface names available for
+    cloning can be requested by <command>ifconfig -C</command>.</para>
+
+    <para>The list of networking pseudo-devices with short descriptions
+    is presented below.
+
+    <table id="table-network-pseudodevs">
+      <title>Available networking pseudo-devices</title>
+      <tgroup cols="2">
+	<colspec colnum="1" colname="col1"/>
+	<colspec colnum="2" colname="col2"/>
+	<thead>
+	  <row>
+	    <entry>name</entry>
+	    <entry>description</entry>
+	  </row>
+	</thead>
+
+	<tbody>
+	  <row>
+	    <entry>bpfilter</entry>
+	    <entry>Berkeley Packet filter, bpf(4).  Can be used to capture
+		   network traffic matching certain pattens.</entry>
+	  </row>
+
+	  <row>
+	    <entry>loop</entry>
+	    <entry>The loopback network device, lo(4).  All output is
+		   directed as input for the loopback interface.</entry>
+	  </row>
+
+	  <row>
+	    <entry>npf</entry>
+	    <entry>NetBSD Packet Filter, npf(7).  Used to filter IP traffic.
+		   </entry>
+	  </row>
+
+	  <row>
+	    <entry>ppp</entry>
+	    <entry>Point-to-Point Protocol, ppp(4).  This interface allows
+		   to create point-to-point network links.</entry>
+	  </row>
+
+	  <row>
+	    <entry>pppoe</entry>
+	    <entry>Point-to-Point Protocol Over Ethernet, pppoe(4).
+		   Encapsulates PPP inside Ethernet frames.</entry>
+	  </row>
+
+	  <row>
+	    <entry>sl</entry>
+	    <entry>Serial Line IP, sl(4).  Used to transport IP over
+		   a serial connection.</entry>
+	  </row>
+
+	  <row>
+	    <entry>strip</entry>
+	    <entry>STarmode Radio IP, strip(4).  Similar to SLIP, except
+		   uses the STRIP protocol instead of SLIP.</entry>
+	  </row>
+
+	  <row>
+	    <entry>tap</entry>
+	    <entry>A virtual ethernet device, tap(4).  The tap[n] interface
+		   is attached to /dev/tap[n].  I/O on the device node
+		   maps to Ethernet traffic on the interface and vice versa.
+		   </entry>
+	  </row>
+
+	  <row>
+	    <entry>tun</entry>
+	    <entry>Tunneling network device, tun(4).  Similar to tap, except
+		   that the packets handled are network layer packets instead
+		   of Ethernet frames.</entry>
+	  </row>
+
+	  <row>
+	    <entry>gre</entry>
+	    <entry>Encapsulating network device, gre(4).  The gre device
+		   can encapsulate datagrams into IP packets in multiple
+		   formats, e.g. IP protocols 47 and 55, and tunnels
+		   the packets over an IP network.</entry>
+	  </row>
+
+	  <row>
+	    <entry>gif</entry>
+	    <entry>the generic tunneling interface, gif(4).  gif can
+		   encapsulate and tunnel IPv{4,6} over IPv{4,6}.</entry>
+	  </row>
+
+	  <row>
+	    <entry>faith</entry>
+	    <entry>IPv6-to-IPv4 TCP relay interface, faith(4).  Can use used,
+		   in conjunction with <command>faithd</command>, to relay
+		   TCPv6 traffic to IPv4 addresses.</entry>
+	  </row>
+
+	  <row>
+	    <entry>stf</entry>
+	    <entry>Six To Four tunneling interface, stf(4).  Tunnels
+		   IPv6 over IPv4, RFC3056.</entry>
+	  </row>
+
+	  <row>
+	    <entry>vlan</entry>
+	    <entry>IEEE 802.1Q Virtual LAN, vlan(4).  Supports Virtual LAN
+		   interfaces which can be attached to physical interfaces
+		   and then be used to send virtual lan tagged traffic.</entry>
+	  </row>
+
+	  <row>
+	    <entry>bridge</entry>
+	    <entry>Bridging device, bridge(4).  The bridging device is used
+		   to attach IEEE 802 networks together on the link layer.
+		   </entry>
+	  </row>
+
+	</tbody>
+      </tgroup>
+    </table></para>
+
+    <sect2 id="netserv-pseudo-cloning">
+      <title>Cloning devices</title>
+
+      <para>In the distant past, the number of pseudo-device instances
+      for each device type was hardcoded into the kernel configuration
+      and fixed at compile-time.  This, while the fastest method
+      for implementation, was wasteful because it allocated resources
+      based on a compile-decision and limiting because it required
+      recompilation when wanting to use the n+1'th device.  Cloning
+      devices allow resource allocation and resource release
+      dynamically at runtime.</para>
+
+      <para>This discussion will concentrate on cloning interfaces,
+      i.e. cloners which are created using <command>ifconfig</command>.</para>
+
+      <para>Most of the work behind in cloning in interface is handled
+      in common code in <filename>net/if.c</filename> in the
+      <function>if_clone</function> family of functions.  Cloning
+      interfaces are registered and deregistered using
+      <function>if_clone_attach</function> and
+      <function>if_clone_detach</function>, respectively.  These
+      calls are usually made in the pseudo-device attach and
+      detach routines.  Both functions take as an argument a pointer
+      to the <structname>if_clone</structname> structure, which
+      identifies the cloning interface.</para>
+
+      <para><structname>struct if_clone</structname> is initialized
+      by using the <symbol>IF_CLONE_INITIALIZER</symbol> macro:
+
+	<programlisting>struct if_clone cloner =
+    IF_CLONE_INITIALIZER("clonername", cloner_create, cloner_destroy);</programlisting>
+
+      The parameters <function>cloner_create</function> and
+      <function>cloner_destroy</function> are pointers to functions
+      to be called from the common code.  Create is responsible
+      for allocating resources and attaching the interface to the
+      rest of the framework while destroy is responsible for the
+      opposite.  Of course, destroy must preserve normal system
+      semantics and not remove resources which are still in use.
+      This is relevant with for example the tun device, where users
+      open the <filename>/dev/tun[n]</filename> when using
+      tun interface n.</para>
+
+      <para>A create or destroy operation coming from userspace
+      passes through <function>sys_ioctl</function> and
+      <function>soo_ioctl</function> before landing at
+      <function>ifioctl</function>.  The correct <structname>struct
+      if_clone</structname> is found by searching the names of the
+      attached cloners, i.e. doing string comparison.  After this
+      the function pointers in the structure are used.</para>
+    </sect2>
+
+    <sect2 id="netserv-pseudo-operation">
+      <title>Pseudo Interface Operation</title>
+
+      <para>The operation and attachment to the rest of the operating
+      system kernel for a pseudo device depend greatly on the device's
+      functionality.  The following are some examples:
+
+      <itemizedlist>
+	<listitem><para>
+	  The vlan interface is always attached to a
+	  parent device when operational.  It sends packets by vlan
+	  encapsulating them and enqueueing them onto the parent
+	  device packet send queue.  It receives packets from
+	  <function>ether_input</function>, removes the vlan
+	  encapsulation and passes it back to the parent interface's
+	  <function>if_input</function> routine.
+	</para></listitem>
+
+	<listitem><para>
+	  The gif interface registers itself as an interface to the
+	  networking stack by using <function>if_attach</function> and
+	  <function>gif_output</function> as the output routine.  This
+	  output routine is then called from the network layer output
+	  routine, <function>ip_output</function> and the output
+	  routine eventually calls <function>ip_output</function> again
+	  once the packet has been encapsulated.  Input is handled
+	  by <function>in_gif_input</function>, which is called via
+	  the <structname>struct protosw</structname> input routine
+	  from the encapsulated packet input function.
+	</para></listitem>
+
+	<listitem><para>
+	  The tap interface registers itself as a network interface
+	  using <function>if_attach</function>.  When a packet is
+	  sent through it, it notifies the device node listener
+	  or, if corresponding device is not open, simply drops
+	  all packets.  When a packet is written to the device node,
+	  it gets injected into the networking stack through
+	  the <function>if_input</function> routine in the associated
+	  <structname>struct ifnet</structname>.
+	</para></listitem>
+      </itemizedlist>
+      </para>
+    </sect2>
+  </sect1>
+
+  <sect1 id="netserv-filters">
+    <title>Packet Filters</title>
+
+    <para>In principle there are two pseudo devices involved
+    with packet filtering: npf is involved in filtering network traffic,
+    and bpf is an interface to capture and access raw network traffic.
+    All will be
+    discussed briefly from the point of view of their attachment
+    to rest of the kernel; the packet inspection and modification
+    engines they implement are beyond the scope of this document.</para>
+
+    <para>npf is implemented using
+    <link linkend="netserv-filters-pfil">pfil</link> hooks, while bpf is
+    implemented as a tap in all the network drivers.</para>
+
+    <sect2 id="netserv-filters-pfil">
+    <title>Packet Filter Interface</title>
+    <para>pfil is a purely in-kernel interface to support packet
+    filtering hooks.  Packet filters can register hooks which should
+    be called when packet processing taken place; in its essence
+    pfil is a list of callbacks for certain events.  In addition
+    to being able to register a filter for incoming and outgoing
+    packets, pfil provides support for interface attach/detach and
+    address change notifications.  pfil is described on the pfil(9)
+    manual page and is used by NPF to hook to the packet stream for
+    implementing firewalls and NAT.</para>
+
+    </sect2>
+
+    <sect2 id="netserv-filters-npf">
+    <title>NPF</title>
+
+      <para>NPF, found in <filename>sys/net/npf</filename>,
+      is a multiplatform packet filtering device useful for
+      creating a firewall and Network Address Translation (NAT).
+      Operation is controlled through device nodes with userland tools.
+      NPF is documented on multiple different manual pages:
+      npf(7), npf.conf(5) and npfctl(8) are good starting points.
+      </para>
+    </sect2>
+
+    <sect2 id="netserv-filters-bpf">
+    <title>Berkeley Packet Filter</title>
+      <para>The Berkeley Packet Filter (bpf)
+      (<filename>sys/net/bpf.c</filename>) provides link layer
+      access to data available on the network through interfaces
+      attached to the system.  bpf is used by opening a device
+      node, <filename>/dev/bpf</filename> and issuing
+      <function>ioctl</function>'s to control the operation of
+      the device.  A popular example of a tool using bpf is
+      <command>tcpdump</command>.
+      </para>
+
+      <para>The device <filename>/dev/bpf</filename> is a cloning
+      device, meaning it can be opened multiple times.  It is in
+      principle similar to a cloning interface, except bpf provides
+      no network interface, only a method to open the same device
+      multiple times.</para>
+
+      <para>To capture network traffic, a bpf device must be attached
+      to an interface.  The traffic on this interface is then passed
+      to bpf to evaluation.  For attaching an interface to an open
+      bpf device, the ioctl <symbol>BIOCSETIF</symbol> is used.
+      The interface is identified by passing a
+      <structname>struct ifreq</structname>, which contains the
+      interface name in ASCII encoding.  This is used to find the
+      interface from the kernel tables.  bpf
+      registers itself to the interfaces <structname>struct
+      ifnet</structname> field <structfield>if_bpf</structfield>
+      to inform the system that it is interested about traffic on
+      this particular interface.
+      The listener can also pass a set of filtering rules to capture
+      only certain packets, for example ones matching a given host and port
+      combination.</para>
+
+      <para>bpf captures packets by supplying a tapping interface,
+      <function>bpf_tap</function>-functions, to link layer drivers
+      and relying on the drivers to always pass packets to it.  Drivers
+      honor this request and commonly have code which, along both the
+      input and output paths, does:
+      <programlisting>#if NBPFILTER > 0
+		if (ifp->if_bpf)
+			bpf_mtap(ifp->if_bpf, m0);
+#endif
+</programlisting>
+      This passes the mbuf to the bpf for inspection.  bpf inspects
+      the data and decides is anyone listening to this particular
+      interface is interested in it.  The filter inspecting the data
+      is highly optimized to minimize time spent inspecting each
+      packet.  If the filter matches, the packet is copied to await
+      being read from the device.
+      </para>
+
+      <para>The bpf tapping feature looks very much like the
+      interfaces provided by pfil, so a valid is question is debating
+      the necessity of both.  Even though they provide similar services,
+      their functionality is disjoint.  The bpf mtap wants to access
+      packets right off the wire without any alteration and possibly
+      copy it for further use.  Callers linking into pfil want to
+      modify and possibly drop packets.</para>
+    </sect2>
+  </sect1>
+
+</chapter>

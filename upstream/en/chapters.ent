@@ -1,0 +1,12 @@
+<!-- $NetBSD: chapters.ent,v 1.2 2011/07/21 19:03:05 spz Exp $ -->
+
+<!-- chapters -->
+
+<!ENTITY ap-ack                    SYSTEM "ap-ack.xml">
+<!ENTITY ap-biblio                 SYSTEM "ap-biblio.xml">
+<!ENTITY chap-file-system          SYSTEM "chap-file-system.xml">
+<!ENTITY chap-processes            SYSTEM "chap-processes.xml">
+<!ENTITY chap-memory               SYSTEM "chap-memory.xml">
+<!ENTITY chap-networking-core      SYSTEM "chap-networking-core.xml">
+<!ENTITY chap-networking-services  SYSTEM "chap-networking-services.xml">
+<!ENTITY preface                   SYSTEM "preface.xml">

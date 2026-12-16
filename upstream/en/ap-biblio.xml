@@ -1,0 +1,67 @@
+<!-- $NetBSD: ap-biblio.xml,v 1.2 2010/03/06 15:58:43 dsieger Exp $ -->
+
+<appendix id="ap-biblio">
+  <title>Bibliography</title>
+
+  <para></para>
+
+  <bibliography id="ap-biblio-bibliography">
+
+    <biblioentry id='BSD4.4'>
+      <abbrev>McKusick</abbrev>
+      <author>
+        <firstname>Marshall Kirk</firstname>
+        <surname>McKusick</surname>
+      </author>
+      <author>
+        <firstname>Keith</firstname>
+        <surname>Bostic</surname>
+      </author>
+      <author>
+        <firstname>Michael J.</firstname>
+        <surname>Karels</surname>
+      </author>
+      <author>
+        <firstname>John S.</firstname>
+        <surname>Quarterman</surname>
+      </author>
+      <copyright>
+        <year>1996</year>
+        <holder>Addison-Wesley Longman, Inc.</holder>
+      </copyright>
+      <isbn>0201549794</isbn>
+      <publisher>
+        <publishername>Addison-Wesley Professional</publishername>
+      </publisher>
+      <title>The Design and Implementation of the 4.4 BSD Operating
+      System</title>
+    </biblioentry>
+
+    <biblioentry id='magic_garden'>
+      <abbrev>Goodheart</abbrev>
+      <author>
+        <firstname>Berny</firstname>
+        <surname>Goodheart</surname>
+      </author>
+      <author>
+        <firstname>James</firstname>
+        <surname>Cox</surname>
+      </author>
+      <author>
+        <firstname>Michael J.</firstname>
+        <surname>Karels</surname>
+      </author>
+      <copyright>
+        <year>1994</year>
+        <holder>Prentice Hall</holder>
+      </copyright>
+      <publisher>
+        <publishername>Prentice Hall</publishername>
+      </publisher>
+      <title>The Magic Garden Explained: The Internals of UNIX System
+      V Release 4</title>
+    </biblioentry>
+
+  </bibliography>
+
+</appendix>
