@@ -1,0 +1,36 @@
+# 变更记录
+
+本文件记录译文版本、上游修订号变化与结构性改动。
+
+## v0.1.0 — 2026-12-16
+
+首次完整中文翻译。
+
+### 新增
+
+- 前言、第 1 至 5 章、附录 A/B 的完整译文。
+- Handbook 式目录结构：每章一个目录、每节一个 Markdown 文件、`SUMMARY.md` 总目录。
+- 源文版本钉：`upstream/SOURCES.lock.json` 与 `upstream/en/` 快照。
+- Rust 工具 `nbup`：`lock`、`check`、`diff`、`check-md`、`coverage`、`check-code`。
+- 项目治理文件：`AGENTS.md`、`CONTRIBUTING.md`、`TERMINOLOGY.md`、`COPYRIGHT`、`LICENSE`。
+- `TODO-UPSTREAM.md`：源文 56 处可见 `XXX` / `TODO` 的汇总清单。
+- `images/README.md`：图片本地化规则（源文当前无插图）。
+- 版本控制调整：取消 `.gitignore` 对 `tools/` 与 `upstream/` 的忽略，源快照与工具随仓库分发。
+
+### 上游版本
+
+| 文件 | 修订 |
+| ---- | ---- |
+| `preface.xml` | 1.2 |
+| `chap-memory.xml` | 1.2 |
+| `chap-file-system.xml` | 1.6 |
+| `chap-processes.xml` | 1.6 |
+| `chap-networking-core.xml` | 1.1 |
+| `chap-networking-services.xml` | 1.3 |
+| `ap-ack.xml` | 1.5 |
+| `ap-biblio.xml` | 1.2 |
+
+### 说明
+
+- 源文含 51 处可见 `XXX` 标记与 5 处 `TODO`，共 56 处编辑占位；译文原样保留并加译者注。
+- 源文第 1 章自述极不完整，译文未补写。
