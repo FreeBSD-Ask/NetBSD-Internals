@@ -1,5 +1,6 @@
 # 目录
 
+* [NetBSD 内部机制](README.md)
 * [前言](00-preface/preface.md)
 * [第 1 章 内存管理](01-memory-management/README.md)
     * [1.1 UVM 虚拟内存管理器](01-memory-management/1.1-uvm.md)
